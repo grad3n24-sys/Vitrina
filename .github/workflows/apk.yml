@@ -30,11 +30,22 @@ jobs:
 
       - name: Иконка
         run: |
-          COLOR=$(convert icon.png -format '%[hex:p{5,5}]' info:)
-          convert icon.png -resize 1024x1024^ -gravity center -extent 1024x1024 app/assets/icon-only.png
-          convert -size 1024x1024 "xc:#$COLOR" app/assets/icon-background.png
-          convert app/assets/icon-only.png -resize 760x760 -background none -gravity center -extent 1024x1024 PNG32:app/assets/icon-foreground.png
           cd app
+          cat > icon.js <<'JS'
+          const sharp = require('sharp');
+          (async () => {
+            const src = '../icon.png';
+            const p = await sharp(src).extract({ left: 5, top: 5, width: 1, height: 1 }).removeAlpha().raw().toBuffer();
+            const bg = { r: p[0], g: p[1], b: p[2], alpha: 1 };
+            const clear = { r: 0, g: 0, b: 0, alpha: 0 };
+            await sharp(src).resize(1024, 1024).png().toFile('assets/icon-only.png');
+            await sharp({ create: { width: 1024, height: 1024, channels: 4, background: bg } }).png().toFile('assets/icon-background.png');
+            await sharp(src).resize(760, 760).ensureAlpha()
+              .extend({ top: 132, bottom: 132, left: 132, right: 132, background: clear })
+              .png().toFile('assets/icon-foreground.png');
+          })().catch(e => { console.error(e); process.exit(1); });
+          JS
+          node icon.js
           npx capacitor-assets generate --android
           sed -i 's/>Vitrina</>Витрина</g' android/app/src/main/res/values/strings.xml
 
