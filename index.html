@@ -65,7 +65,10 @@ if($('wm').checked&&name){x.save();x.globalAlpha=.25;x.translate(540,H/2);x.rota
 return c}
 const blob=c=>new Promise(r=>c.toBlob(r,'image/jpeg',.92));
 const jobs=()=>{const l=items.map((it,i)=>[`tovar-${i+1}.jpg`,()=>draw(it),it]);if($('ad').checked&&parseFloat($('sale').value)>0)l.push(['skidka.jpg',()=>draw(null,true)]);return l};
-async function save(filename,data){if(!dl){const u=URL.createObjectURL(data),l=document.createElement('a');l.href=u;l.download=filename;document.body.append(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);return}try{await dl.save({filename,data})}catch(e){$('msg').textContent='Файл не сохранён. Нажмите ещё раз.'}}
+const native=()=>window.Capacitor?.isNativePlatform?.();
+const b64=b=>new Promise(r=>{const f=new FileReader;f.onload=()=>r(f.result.split(',')[1]);f.readAsDataURL(b)});
+async function share(list){const P=Capacitor.Plugins,files=[];try{for(const [path,b] of list)files.push((await P.Filesystem.writeFile({path,data:await b64(b),directory:'CACHE'})).uri);await P.Share.share({files})}catch(e){$('msg').textContent='Картинки не отправлены. Нажмите ещё раз.'}}
+async function save(filename,data){if(native())return share([[filename,data]]);if(!dl){const u=URL.createObjectURL(data),l=document.createElement('a');l.href=u;l.download=filename;document.body.append(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);return}try{await dl.save({filename,data})}catch(e){$('msg').textContent='Файл не сохранён. Нажмите ещё раз.'}}
 function thumb(c){const s=document.createElement('canvas');s.width=540;s.height=c.height/2;s.getContext('2d').drawImage(c,0,0,s.width,s.height);return s.toDataURL('image/jpeg',.85)}
 function render(){const l=jobs();$('out').textContent='';$('msg').textContent=l.length?'':'Выберите фото, и они появятся здесь.';
 l.forEach(([n,make,it])=>{const d=document.createElement('div'),im=new Image;im.src=thumb(make());im.alt=n;d.append(im);
@@ -77,7 +80,7 @@ $('files').onchange=async e=>{const f=[...e.target.files];items=[];for(const fil
 $('logo').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader;r.onload=async()=>{logoData=r.result;logo=await load(logoData);later()};r.readAsDataURL(f)};
 const keys=['shop','phone','addr','cur','fmt'];
 $('save').onclick=()=>{try{const o={tpl,logoData,wm:$('wm').checked};keys.forEach(k=>o[k]=$(k).value);localStorage.setItem('shop',JSON.stringify(o));$('save').textContent='Стиль сохранён'}catch(e){$('save').textContent='Не удалось сохранить'}};
-$('all').onclick=async()=>{const l=jobs();if(!l.length){$('files').click();return}$('all').textContent='Готовлю…';const z=new JSZip;for(const [n,make] of l)z.file(n,await blob(make()));await save('vitrina.zip',await z.generateAsync({type:'blob'}));$('all').textContent='Скачать все'};
+$('all').onclick=async()=>{const l=jobs();if(!l.length){$('files').click();return}$('all').textContent='Готовлю…';if(native()){const f=[];for(const [n,make] of l)f.push([n,await blob(make())]);await share(f);$('all').textContent='Скачать все';return}const z=new JSZip;for(const [n,make] of l)z.file(n,await blob(make()));await save('vitrina.zip',await z.generateAsync({type:'blob'}));$('all').textContent='Скачать все'};
 try{const o=JSON.parse(localStorage.getItem('shop'));if(o){tpl=o.tpl;keys.forEach(k=>$(k).value=o[k]);$('wm').checked=o.wm;if(o.logoData){logoData=o.logoData;load(logoData).then(i=>{logo=i;later()})}}}catch(e){}
 mark();window.claude?.use?.('downloads').then(d=>dl=d);
 </script></body></html>
