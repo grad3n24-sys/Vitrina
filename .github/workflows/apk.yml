@@ -34,7 +34,13 @@ jobs:
           cat > icon.js <<'JS'
           const sharp = require('sharp');
           (async () => {
-            const src = '../icon.png';
+            const fs = require('fs'), path = require('path');
+            const own = [...fs.readdirSync('..'), ...(fs.existsSync('../.github') ? fs.readdirSync('../.github').map(f => '.github/' + f) : [])]
+            .find(f => /^icon.*\.(png|jpe?g|webp)$/i.test(path.basename(f)));
+            const inside = fs.readFileSync('../index.html', 'utf8').match(/id="icon"[^>]*base64,([^"]+)/);
+            if (!own && !inside) throw new Error('Иконка не найдена');
+            const src = own ? '../' + own : Buffer.from(inside[1], 'base64');
+            console.log('Иконка: ' + (own || 'из index.html'));
             const p = await sharp(src).extract({ left: 5, top: 5, width: 1, height: 1 }).removeAlpha().raw().toBuffer();
             const bg = { r: p[0], g: p[1], b: p[2], alpha: 1 };
             const clear = { r: 0, g: 0, b: 0, alpha: 0 };
@@ -49,14 +55,24 @@ jobs:
           npx capacitor-assets generate --android
           sed -i 's/>Vitrina</>Витрина</g' android/app/src/main/res/values/strings.xml
 
-      - name: Сборка
+      - name: Сборка релиза
+        env:
+          KEY: ${{ secrets.KEYSTORE_BASE64 }}
+          PASS: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
+          test -n "$KEY" -a -n "$PASS" || { echo "Добавьте секреты KEYSTORE_BASE64 и KEYSTORE_PASSWORD"; exit 1; }
           cd app
+          sed -i "s/versionCode 1$/versionCode ${{ github.run_number }}/" android/app/build.gradle
           npx cap sync android
           cd android
-          ./gradlew assembleDebug
+          ./gradlew assembleRelease
+          TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          echo "$KEY" | base64 -d > /tmp/key.p12
+          $TOOLS/zipalign -p -f 4 app/build/outputs/apk/release/app-release-unsigned.apk /tmp/aligned.apk
+          $TOOLS/apksigner sign --ks /tmp/key.p12 --ks-pass env:PASS --out $GITHUB_WORKSPACE/Vitrina.apk /tmp/aligned.apk
+          $TOOLS/apksigner verify $GITHUB_WORKSPACE/Vitrina.apk
 
       - uses: actions/upload-artifact@v5
         with:
           name: Vitrina-APK
-          path: app/android/app/build/outputs/apk/debug/app-debug.apk
+          path: Vitrina.apk
